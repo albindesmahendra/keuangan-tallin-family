@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Dompet Keluarga</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="config.js"></script>
+</head>
+<body>
+  <main class="app" id="app">
+    <header class="top">
+      <div>
+        <h1 id="title">Dompet Keluarga</h1>
+        <p id="subtitle">Keuangan keluarga</p>
+      </div>
+      <div class="month" aria-label="Pilih bulan">
+        <button id="prev-month" aria-label="Bulan sebelumnya">‹</button>
+        <select id="month-select" aria-label="Bulan"></select>
+        <button id="next-month" aria-label="Bulan berikutnya">›</button>
+      </div>
+    </header>
+    <div id="view"><div class="skeleton" aria-label="Memuat"><div></div><div></div><div></div></div></div>
+  </main>
+
+  <nav class="tabs" aria-label="Menu">
+    <div class="in">
+      <button data-tab="beranda" aria-current="page"><span class="i">🏠</span>Beranda</button>
+      <button data-tab="transaksi"><span class="i">🧾</span>Transaksi</button>
+      <button data-tab="anggaran"><span class="i">🎯</span>Anggaran</button>
+      <button data-tab="pengaturan"><span class="i">⚙️</span>Pengaturan</button>
+    </div>
+  </nav>
+  <div id="layer"></div>
+  <script src="app.js"></script>
+</body>
+</html>
