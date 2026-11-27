@@ -194,19 +194,20 @@
 
     wrap.appendChild(donutCard());
     if (d.pockets.length) wrap.appendChild(pocketsSection());
-    if (d.reserve && d.people.length) wrap.appendChild(kasCard());
-    wrap.appendChild(targetCard());
-
-    var bsec = el('section', { class: 'card' }, [el('h2', {}, ['Anggaran', el('button', { class: 'link', text: 'Semua ›', on: { click: function () { go('anggaran'); } } })])]);
-    if (d.budget.status === 'active') {
-      d.budget.items.slice().sort(function (a, b) { return b.pct - a.pct; }).slice(0, 4).forEach(function (it) { bsec.appendChild(budgetRow(it)); });
-    } else bsec.appendChild(el('p', { class: 'note', text: budgetNote() }));
-    wrap.appendChild(bsec);
 
     var tsec = el('section', { class: 'card' }, [el('h2', {}, ['Transaksi terakhir', el('button', { class: 'link', text: 'Lihat semua ›', on: { click: function () { go('transaksi', { cat: null }); } } })])]);
     if (!d.recent.length) tsec.appendChild(el('p', { class: 'empty', text: 'Belum ada transaksi bulan ini.' }));
     d.recent.forEach(function (t) { tsec.appendChild(txRow(t)); });
     wrap.appendChild(tsec);
+
+    // Kas Besar, target, dan anggaran tepat di atas arus kas 6 bulan.
+    if (d.reserve && d.people.length) wrap.appendChild(kasCard());
+    wrap.appendChild(targetCard());
+    var bsec = el('section', { class: 'card' }, [el('h2', {}, ['Anggaran', el('button', { class: 'link', text: 'Semua ›', on: { click: function () { go('anggaran'); } } })])]);
+    if (d.budget.status === 'active') {
+      d.budget.items.slice().sort(function (a, b) { return b.pct - a.pct; }).slice(0, 4).forEach(function (it) { bsec.appendChild(budgetRow(it)); });
+    } else bsec.appendChild(el('p', { class: 'note', text: budgetNote() }));
+    wrap.appendChild(bsec);
 
     wrap.appendChild(cashflowCard());
     v.appendChild(wrap);
