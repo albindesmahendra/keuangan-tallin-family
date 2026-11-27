@@ -51,10 +51,12 @@ function vs(cur, prev, label, goodWhenDown) {
 }
 
 function donut(items, total) {
+  // total = pengeluaran sebenarnya (boleh 0); pembagi untuk potongan tidak boleh 0.
+  const div = total || 1;
   const R = 70, CIRC = 2 * Math.PI * R, GAP = items.length > 1 ? 3 : 0;
   let off = 0;
   const circles = items.map((it) => {
-    const len = (it.amount / total) * CIRC, vis = Math.max(0.5, len - GAP);
+    const len = (it.amount / div) * CIRC, vis = Math.max(0.5, len - GAP);
     const el = { type: 'circle', props: { cx: 100, cy: 100, r: R, fill: 'none', stroke: slotColor(it), strokeWidth: 30, strokeDasharray: `${vis} ${CIRC - vis}`, strokeDashoffset: -off, transform: 'rotate(-90 100 100)' } };
     off += len;
     return el;
@@ -128,7 +130,7 @@ export function reportElement(d) {
   const col2 = card({ flex: 1, minWidth: 0, gap: 10, padding: '26px 30px' }, [
     row(text('Ke mana uang bulan ini', { fontSize: 26, fontWeight: 800, color: C.fg }), text(`${d.txCount || 0} transaksi`, { fontSize: 18, fontWeight: 600, color: C.fg3 })),
     h('div', { alignItems: 'center', gap: 28 }, [
-      donut(items, total || 1),
+      donut(items, total),
       items.length
         ? h('div', { flexDirection: 'column', fontSize: 21, color: C.fg2, gap: 4, flex: 1, minWidth: 0 }, [
           text('Terbesar:', {}),
