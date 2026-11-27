@@ -153,14 +153,23 @@ export function reportElement(d) {
       text(rp(p.sisa), { fontSize: 32, fontWeight: 800 }),
     ]),
     row(text('Pemasukan', { fontSize: 18, color: C.fg }), text(rp(p.masuk), { fontSize: 18, fontWeight: 700, color: C.fg }), { padding: '0 4px' }),
-    row(text(`Dari ${p.partner || 'kantong lain'}`, { fontSize: 18, color: C.fg }), text(rp(p.dari), { fontSize: 18, fontWeight: 700, color: C.fg }), { padding: '0 4px' }),
-    row(text(`Ke ${p.partner || 'kantong lain'}`, { fontSize: 18, color: C.fg }), text((p.ke ? '−' : '') + rp(p.ke), { fontSize: 18, fontWeight: 700, color: C.fg }), { padding: '0 4px' }),
+    (p.dari || !(p.keKas || p.dariKas)) && row(text(`Dari ${p.partner || 'kantong lain'}`, { fontSize: 18, color: C.fg }), text(rp(p.dari), { fontSize: 18, fontWeight: 700, color: C.fg }), { padding: '0 4px' }),
+    (p.ke || !(p.keKas || p.dariKas)) && row(text(`Ke ${p.partner || 'kantong lain'}`, { fontSize: 18, color: C.fg }), text((p.ke ? '−' : '') + rp(p.ke), { fontSize: 18, fontWeight: 700, color: C.fg }), { padding: '0 4px' }),
+    p.dariKas ? row(text('Dari Kas Besar', { fontSize: 18, color: C.fg }), text(rp(p.dariKas), { fontSize: 18, fontWeight: 700, color: C.fg }), { padding: '0 4px' }) : null,
+    p.keKas ? row(text('Setor Kas Besar', { fontSize: 18, color: C.fg }), text('−' + rp(p.keKas), { fontSize: 18, fontWeight: 700, color: C.fg }), { padding: '0 4px' }) : null,
     row(text('Belanja', { fontSize: 18, color: C.fg }), text((p.belanja ? '−' : '') + rp(p.belanja), { fontSize: 18, fontWeight: 700, color: C.fg }), { padding: '0 4px' }),
     row(text('Sisa', { fontSize: 20, fontWeight: 800, color: C.fg }), text(rp(p.sisa), { fontSize: 20, fontWeight: 800, color: C.fg }), { borderTop: `2px solid ${C.line}`, marginTop: 2, paddingTop: 8, paddingLeft: 4, paddingRight: 4 }),
-  ]);
+  ].filter(Boolean));
 
   const t = d.target;
-  const targetCard = card({ padding: '22px 26px', gap: 8 }, [
+  const kb = d.reserve;
+  const showKas = kb && (kb.balance || kb.monthIn || kb.monthOut || kb.start);
+  const kasPart = showKas ? [
+    row(text(`${kb.emoji || '🏦'} Kas Besar`, { fontSize: 21, fontWeight: 800, color: C.fg }), text(rp(kb.balance), { fontSize: 24, fontWeight: 800, color: kb.balance < 0 ? C.danger : C.fg })),
+    text(`Bulan ini: setor ${short(kb.monthIn)} · ambil ${short(kb.monthOut)}`, { fontSize: 16, color: C.fg2 }),
+    h('div', { height: 2, background: C.line, margin: '4px 0' }),
+  ] : [];
+  const targetCard = card({ padding: '22px 26px', gap: 8 }, kasPart.concat([
     row(text('🎯 Target tabungan', { fontSize: 21, fontWeight: 800, color: C.fg }), text('diisi berurutan', { fontSize: 17, color: C.fg3 })),
     t
       ? h('div', { flexDirection: 'column', gap: 8 }, [
@@ -169,7 +178,7 @@ export function reportElement(d) {
         text(`Rp ${short(t.filled)} / ${short(t.amount)}${t.eta ? ' · perkiraan ' + t.etaLabel : ''}`, { fontSize: 16, color: C.fg2 }),
       ])
       : text(d.hasTargets ? '🎉 Semua target tercapai' : 'Belum ada target', { fontSize: 18, color: C.fg2 }),
-  ]);
+  ]));
   const col3 = h('div', { flexDirection: 'column', gap: 20, width: 450, flexShrink: 0 }, (d.pockets || []).map(pocketCard).concat([targetCard]));
 
   return h('div', { width: 1600, height: 1200, flexDirection: 'column', gap: 32, padding: 56, background: C.bg, fontFamily: 'Jakarta', color: C.fg }, [
