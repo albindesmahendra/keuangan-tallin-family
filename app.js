@@ -9,6 +9,7 @@
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   var MONTHS_LONG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   var T_EXP = 'Pengeluaran', T_INC = 'Pemasukan', T_MOVE = 'Pindah Kantong';
+  var KAS = 'Kas Besar';
 
   function rp(n) {
     var s = Math.round(Math.abs(n || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -64,6 +65,12 @@
   // ---------- State ----------
   var state = { data: null, month: null, tab: 'beranda', txs: null, filter: 'Semua', cat: null, q: '', section: 'Pengeluaran', loading: false };
 
+  /** Badge nama pencatat: orang pertama biru, kedua hijau, Kas Besar kuning, lainnya abu. */
+  function whoBadge(name) {
+    var i = state.data ? state.data.people.indexOf(name) : -1;
+    var cls = name === KAS ? 'kas' : i === 0 ? 'p1' : i === 1 ? 'p2' : 'px';
+    return el('span', { class: 'who-badge ' + cls, text: name || '—' });
+  }
   function pocketClass(name) {
     var i = state.data ? state.data.people.indexOf(name) : -1;
     return i === 0 ? 'baba' : i === 1 ? 'bubu' : 'other';
@@ -187,6 +194,7 @@
 
     wrap.appendChild(donutCard());
     if (d.pockets.length) wrap.appendChild(pocketsSection());
+    if (d.reserve && d.people.length) wrap.appendChild(kasCard());
     wrap.appendChild(targetCard());
 
     var bsec = el('section', { class: 'card' }, [el('h2', {}, ['Anggaran', el('button', { class: 'link', text: 'Semua ›', on: { click: function () { go('anggaran'); } } })])]);
@@ -294,17 +302,68 @@
     return sec;
   }
 
+  function kasCard() {
+    var k = state.data.reserve;
+    var card = el('section', { class: 'card kas-card', 'aria-label': 'Kas Besar' }, [
+      el('h2', {}, [(k.emoji || '🏦') + ' Kas Besar', el('small', { style: 'color:var(--fg-2)', text: 'rekening tabungan' })]),
+      el('div', { class: 'kas-balance num', text: rp(k.balance) }),
+      el('div', { class: 'meta num', text: monthLabel(state.month) + ' · setor ' + short(k.monthIn) + ' · ambil ' + short(k.monthOut) }),
+      el('div', { class: 'actions', style: 'margin-top:12px' }, [
+        el('button', { class: 'btn primary', text: '⬇️ Setor', on: { click: function () { openKas('in'); } } }),
+        el('button', { class: 'btn ghost', text: '⬆️ Ambil', on: { click: function () { openKas('out'); } } }),
+      ]),
+    ]);
+    if (!k.recent.length && !k.start) {
+      card.appendChild(el('p', { class: 'note', style: 'margin-top:10px', text: 'Sisa tiap bulan dipindah ke sini. Isi saldo awal rekening tabungan di Pengaturan › Kantong.' }));
+      return card;
+    }
+    var list = el('div', { class: 'kas-list' });
+    k.recent.slice(0, 5).forEach(function (r) {
+      list.appendChild(el('div', { class: 'kas-row' }, [
+        el('span', { class: 'kas-dir ' + r.dir, text: r.dir === 'in' ? '+' : '−' }),
+        el('span', { class: 'kas-t' }, [
+          el('span', { class: 'line' }, [el('b', { text: r.dir === 'in' ? 'Setor' : 'Ambil' }), whoBadge(r.person)]),
+          el('small', { text: dayLabel(r.date) + (r.note ? ' · ' + r.note : '') }),
+        ]),
+        el('span', { class: 'num amt ' + (r.dir === 'in' ? 'in' : 'out'), text: (r.dir === 'in' ? '+' : '−') + short(r.amount) }),
+      ]));
+    });
+    card.appendChild(list);
+    return card;
+  }
+
+  function openKas(dir) {
+    var d = state.data, isIn = dir === 'in';
+    var who = select(d.people, d.people.indexOf(d.me) >= 0 ? d.me : d.people[0]);
+    var amt = el('input', { inputmode: 'numeric', placeholder: 'contoh: 500000' });
+    var date = el('input', { type: 'date', value: d.isCurrent ? localToday() : state.month + '-01' });
+    var reason = el('input', { placeholder: isIn ? 'opsional, mis. sisa Oktober' : 'wajib, mis. bayar sekolah', maxlength: '100' });
+    var btn = el('button', { class: 'btn primary', text: 'Simpan' });
+    var close = sheet([
+      el('h3', { text: isIn ? '⬇️ Setor ke Kas Besar' : '⬆️ Ambil dari Kas Besar' }),
+      el('p', { class: 'muted', text: isIn ? 'Uang keluar dari kantong, masuk ke rekening tabungan.' : 'Saldo Kas Besar ' + rp(d.reserve.balance) + '. Uang masuk ke kantong yang dipilih.' }),
+      field('kas-orang', isIn ? 'Dari kantong' : 'Ke kantong', who), field('kas-nominal', 'Nominal', amt),
+      field('kas-alasan', isIn ? 'Keterangan' : 'Alasan mengambil', reason), field('kas-tanggal', 'Tanggal', date),
+      el('div', { class: 'actions' }, [el('button', { class: 'btn ghost', text: 'Batal', on: { click: function () { close(); } } }), btn]),
+    ]);
+    btn.addEventListener('click', function () {
+      if (!amt.value.trim()) { amt.focus(); return; }
+      if (!isIn && !reason.value.trim()) { reason.focus(); toast('Tulis alasan mengambil dulu'); return; }
+      saving(btn, api('moveMoney', { from: isIn ? who.value : KAS, to: isIn ? KAS : who.value, amount: amt.value, date: date.value, note: reason.value.trim() }), 'Tersimpan', close);
+    });
+  }
+
   function targetCard() {
     var t = state.data.targets;
     var card = el('section', { class: 'card target-card' }, [el('h2', {}, ['🎯 Target tabungan', el('button', { class: 'link', text: t.all.length ? 'Atur ›' : 'Tambah ›', on: { click: function () { state.section = 'Target'; go('pengaturan'); } } })])]);
-    if (!t.targets.length) { card.appendChild(el('p', { class: 'note', text: 'Belum ada target. Tabungan dihitung dari sisa tiap bulan, lalu mengisi target satu per satu.' })); return card; }
+    if (!t.targets.length) { card.appendChild(el('p', { class: 'note', text: (t.mode === 'reserve' ? 'Belum ada target. Saldo Kas Besar mengisi target satu per satu.' : 'Belum ada target. Tabungan dihitung dari sisa tiap bulan, lalu mengisi target satu per satu.') })); return card; }
     var filling = t.targets.filter(function (x) { return x.status === 'filling'; })[0];
     if (filling) {
       card.appendChild(el('div', { class: 'tname' }, [el('span', { text: (filling.emoji ? filling.emoji + ' ' : '') + filling.name }), el('span', { class: 'num', text: filling.pct + '%' })]));
       card.appendChild(el('div', { class: 'track', style: 'margin-top:8px' }, [el('i', { style: 'width:' + filling.pct + '%;background:var(--income)' })]));
       card.appendChild(el('div', { class: 'meta num', text: short(filling.filled) + ' / ' + short(filling.amount) + (filling.eta ? ' · perkiraan ' + monthLabel(filling.eta) : ' · belum bisa diperkirakan') }));
     } else card.appendChild(el('p', { class: 'note', text: '🎉 Semua target tercapai!' }));
-    card.appendChild(el('div', { class: 'meta num', text: 'Terkumpul ' + rp(t.collected) + (t.deficit ? ' · defisit ' + rp(t.deficit) : '') + ' · bulan ini ' + signed(t.current.sisa) + ' (berjalan)' }));
+    card.appendChild(el('div', { class: 'meta num', text: 'Terkumpul ' + rp(t.collected) + (t.mode === 'reserve' ? ' (saldo Kas Besar)' : '') + (t.deficit ? ' · defisit ' + rp(t.deficit) : '') + (t.mode === 'reserve' ? '' : ' · bulan ini ' + signed(t.current.sisa) + ' (berjalan)') }));
     var list = el('div', { class: 'target-list' });
     t.targets.forEach(function (x) {
       list.appendChild(el('div', { class: 'tl' }, [el('span', { text: x.emoji || '•' }), el('span', { text: x.name }),
@@ -348,10 +407,14 @@
   function txRow(t) {
     var cls = t.type === T_INC ? 'in' : t.type === T_MOVE ? 'move' : 'out';
     var sign = cls === 'in' ? '+' : cls === 'out' ? '−' : '';
-    var who = t.user + (t.type === T_MOVE ? ' → ' + t.to : '');
+    var kas = t.type === T_MOVE && (t.to === KAS || t.user === KAS);
+    var title = kas ? (t.to === KAS ? 'Setor Kas Besar' : 'Ambil Kas Besar') : (t.merchant || t.category);
+    var sub = kas ? (t.note || KAS) : t.type === T_MOVE ? '→ ' + t.to + (t.note ? ' · ' + t.note : '') : t.category;
     return el('button', { class: 'tx', on: { click: function () { openTx(t); } } }, [
-      el('span', { class: 'ico ' + cls, text: emojiOf(t.category, t.type) }),
-      el('span', { class: 't' }, [el('b', { text: t.merchant || t.category }), el('small', { text: t.category + ' · ' + who + ' · ' + dayLabel(t.date) })]),
+      el('span', { class: 'ico ' + cls, text: kas ? '🏦' : emojiOf(t.category, t.type) }),
+      el('span', { class: 't' }, [
+        el('span', { class: 'line' }, [el('b', { text: title }), whoBadge(t.user === KAS ? t.to : t.user)]),
+        el('small', { text: sub + ' · ' + dayLabel(t.date) })]),
       el('span', { class: 'amt num ' + cls, text: sign + rp(t.amount).replace('Rp ', 'Rp') }),
     ]);
   }
@@ -450,8 +513,16 @@
     var sec = el('section', { class: 'card' }, [el('p', { class: 'note', style: 'margin-bottom:10px', text: 'Nama rekening dipakai AI untuk mengenali transfer antar kantong dari foto bukti transfer. Pisahkan dengan koma, boleh potongan nama atau 4 digit akhir rekening.' })]);
     state.data.settings.Kantong.forEach(function (k, i) {
       var emoji = el('input', { id: 'kantong-emoji-' + i, value: k.emoji || '', maxlength: '4', placeholder: '🙂' });
-      var acc = el('input', { id: 'kantong-rek-' + i, value: k.accounts || '', placeholder: 'contoh: Siti Rahma, 9876' });
-      sec.appendChild(el('div', { class: 'field' }, [el('label', { for: 'kantong-rek-' + i, text: 'Kantong ' + k.name }),
+      var acc = el('input', { id: 'kantong-rek-' + i, value: k.accounts || '', placeholder: k.reserve ? 'contoh: tabungan, 5566' : 'contoh: Siti Rahma, 9876' });
+      if (k.reserve) {
+        var startIn = el('input', { id: 'kas-saldo-awal', inputmode: 'numeric', value: state.data.reserve && state.data.reserve.start ? String(state.data.reserve.start) : '', placeholder: 'contoh: 2500000' });
+        sec.appendChild(el('div', { class: 'field' }, [el('label', { for: 'kas-saldo-awal', text: '🏦 Saldo awal Kas Besar (saldo rekening tabungan saat mulai dicatat)' }), startIn]));
+        sec.appendChild(el('button', { class: 'btn ghost', style: 'width:100%;margin-bottom:12px', text: 'Simpan saldo awal', on: { click: function (e) {
+          e.target.disabled = true;
+          api('reserve.setStart', { amount: startIn.value.trim() }).then(function () { haptic('success'); toast('Tersimpan'); return refresh(); }).catch(function (err) { e.target.disabled = false; toast(err.message); });
+        } } }));
+      }
+      sec.appendChild(el('div', { class: 'field' }, [el('label', { for: 'kantong-rek-' + i, text: k.reserve ? k.name + ' — nama/nomor rekening tabungan' : 'Kantong ' + k.name }),
         el('div', { style: 'display:grid;grid-template-columns:64px 1fr;gap:8px' }, [emoji, acc])]));
       sec.appendChild(el('button', { class: 'btn ghost', style: 'width:100%;margin-bottom:12px', text: 'Simpan kantong ' + k.name, on: { click: function (e) {
         e.target.disabled = true;
@@ -527,6 +598,7 @@
   }
 
   function openPocket(p) {
+    var listBox = el('div', { class: 'pocket-txs' }, [el('div', { class: 'skeleton' }, [el('div', { style: 'height:60px' })])]);
     var others = state.data.people.filter(function (n) { return n !== p.name; });
     var close = sheet([
       el('h3', { text: 'Kantong ' + p.name }),
@@ -535,14 +607,24 @@
         el('span', { text: 'Pemasukan' }), el('span', { class: 'num', text: rp(p.masuk) }),
         el('span', { text: 'Dari kantong lain' }), el('span', { class: 'num', text: rp(p.dari) }),
         el('span', { text: 'Ke kantong lain' }), el('span', { class: 'num', text: '−' + rp(p.ke) }),
+        p.dariKas ? el('span', { text: 'Ambil dari Kas Besar' }) : null, p.dariKas ? el('span', { class: 'num', text: rp(p.dariKas) }) : null,
+        p.keKas ? el('span', { text: 'Setor ke Kas Besar' }) : null, p.keKas ? el('span', { class: 'num', text: '−' + rp(p.keKas) }) : null,
         el('span', { text: 'Belanja' }), el('span', { class: 'num', text: '−' + rp(p.belanja) }),
         el('span', { class: 'total', text: 'Sisa' }), el('span', { class: 'num total', text: rp(p.sisa) }),
       ]),
       el('div', { class: 'actions' }, [
         others.length ? el('button', { class: 'btn primary', text: '🔁 Pindah ke ' + others[0], on: { click: function () { close(); openMove(p.name); } } }) : null,
-        el('button', { class: 'btn ghost', text: 'Semua transaksi', on: { click: function () { close(); go('transaksi', { filter: p.name }); } } }),
+        el('button', { class: 'btn ghost', text: '⬇️ Setor Kas Besar', on: { click: function () { close(); openKas('in'); } } }),
       ]),
+      listBox,
     ]);
+    function fill() {
+      var rows = (state.txs || []).filter(function (t) { return t.user === p.name || t.to === p.name; });
+      listBox.replaceChildren(el('h4', { class: 'sheet-sub' }, ['Transaksi ' + monthLabel(state.month, true), el('small', { text: rows.length + ' catatan' })]));
+      if (!rows.length) listBox.appendChild(el('p', { class: 'empty', text: 'Belum ada transaksi.' }));
+      rows.forEach(function (t) { var r = txRow(t); r.addEventListener('click', close, true); listBox.appendChild(r); });
+    }
+    if (state.txs) fill(); else loadTxs().then(fill).catch(function (e) { listBox.replaceChildren(el('p', { class: 'empty', text: e.message })); });
   }
 
   function openMove(from) {
@@ -573,7 +655,7 @@
       var ty = typeSel.value;
       catBox.replaceChildren(); toBox.replaceChildren();
       if (ty === T_MOVE) {
-        toSel = select(people, t.type === T_MOVE ? t.to : people.filter(function (n) { return n !== personSel.value; })[0]);
+        toSel = select(people.concat([KAS]), t.type === T_MOVE ? t.to : people.filter(function (n) { return n !== personSel.value; })[0]);
         toBox.appendChild(field('edit-ke', 'Ke kantong', toSel));
         catSel = null;
       } else {
@@ -588,7 +670,7 @@
       var lbl = document.querySelector('label[for="edit-kantong"]');
       if (lbl) lbl.textContent = ty === T_MOVE ? 'Dari kantong' : 'Kantong';
     }
-    var personSel = select(people.indexOf(t.user) >= 0 ? people : people.concat([t.user]), t.user);
+    var personSel = select(people.concat(t.user === KAS || t.type === T_MOVE ? [KAS] : []).concat(people.indexOf(t.user) >= 0 || t.user === KAS ? [] : [t.user]), t.user);
     typeSel.addEventListener('change', drawType);
     var amt = el('input', { inputmode: 'numeric', value: String(t.amount) });
     var date = el('input', { type: 'date', value: t.date });

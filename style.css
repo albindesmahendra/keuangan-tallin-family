@@ -137,7 +137,14 @@ header.top p { margin: 2px 0 0; color: var(--fg-2); font-size: 13px; }
 .tx .ico.in { background: var(--income-soft); }
 .tx .ico.move { background: var(--primary-soft); }
 .tx .t { min-width: 0; }
-.tx .t b { display: block; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tx .t b, .kas-t b { display: block; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tx .t small, .kas-t small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.who-badge { flex-shrink: 0; font-size: 11px; font-weight: 700; line-height: 1; border-radius: 99px; padding: 4px 8px; color: #fff; }
+.who-badge.p1 { background: #1f6fe5; }
+.who-badge.p2 { background: #0b7a43; }
+.who-badge.kas { background: #8a5a12; }
+.who-badge.px { background: #6b7a90; }
 .tx .t small { color: var(--fg-3); font-size: 12px; }
 .tx .amt { font-weight: 700; font-size: 14px; white-space: nowrap; }
 .amt.out { color: var(--danger); } .amt.in { color: var(--income); } .amt.move { color: var(--primary); }
@@ -239,3 +246,22 @@ nav.tabs button[aria-current="page"] .i { filter: none; opacity: 1; }
 .pocket.other { background: linear-gradient(140deg, #6b7a90, #98a6b9); }
 .btn[disabled] { opacity: .6; }
 .danger-line { color: var(--danger); font-size: 13px; }
+
+/* Kas Besar */
+.kas-balance { font-size: 26px; font-weight: 800; letter-spacing: -.5px; margin: 2px 0 2px; }
+.kas-card .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.kas-list { margin-top: 12px; border-top: 1px solid var(--line); }
+.kas-row { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 9px 0; }
+.kas-row + .kas-row { border-top: 1px solid var(--line); }
+.kas-dir { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; font-weight: 800; }
+.kas-dir.in { background: var(--income-soft); color: var(--income); }
+.kas-dir.out { background: var(--expense-soft); color: var(--expense); }
+.kas-t { min-width: 0; }
+.kas-t small { color: var(--fg-3); font-size: 12px; }
+.kas-row .amt { font-weight: 700; font-size: 14px; }
+.kas-row .amt.in { color: var(--income); }
+.kas-row .amt.out { color: var(--expense); }
+/* Daftar transaksi di rincian kantong */
+.pocket-txs { margin-top: 14px; }
+.sheet-sub { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; margin: 0 0 4px; }
+.sheet-sub small { color: var(--fg-3); font-weight: 500; font-size: 12px; }
