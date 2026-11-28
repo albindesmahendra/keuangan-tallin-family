@@ -216,7 +216,8 @@
     d.recent.forEach(function (t) { tsec.appendChild(txRow(t)); });
     wrap.appendChild(tsec);
 
-    // Kas Besar, target, dan anggaran tepat di atas arus kas 6 bulan.
+    // Tagihan, Kas Besar, target, dan anggaran tepat di atas arus kas 6 bulan.
+    if (d.bills) wrap.appendChild(billsCard());
     if (d.reserve && d.people.length) wrap.appendChild(kasCard());
     wrap.appendChild(targetCard());
     var bsec = el('section', { class: 'card' }, [el('h2', {}, ['Anggaran', el('button', { class: 'link', text: 'Semua ›', on: { click: function () { go('anggaran'); } } })])]);
@@ -317,6 +318,44 @@
       sec.appendChild(dots);
     }
     return sec;
+  }
+
+  function billsCard() {
+    var list = state.data.bills || [];
+    var card = el('section', { class: 'card bills-card', 'aria-label': 'Tagihan bulan ini' }, [el('h2', {}, ['📑 Tagihan bulan ini',
+      el('button', { class: 'link', text: list.length ? 'Atur ›' : 'Tambah ›', on: { click: function () { state.section = 'Tagihan'; go('pengaturan'); } } })])]);
+    if (!list.length) {
+      card.appendChild(el('p', { class: 'note', text: 'Belum ada tagihan rutin. Tambahkan angsuran, listrik, sekolah, internet: bot mengingatkan 2 hari sebelum jatuh tempo.' }));
+      return card;
+    }
+    var unpaid = list.filter(function (b) { return !b.paid; });
+    var left = unpaid.reduce(function (a, b) { return a + (b.amount || 0); }, 0);
+    card.appendChild(el('div', { class: 'meta num', style: 'margin:-4px 0 6px', text: unpaid.length ? unpaid.length + ' belum dibayar' + (left ? ' · ' + rp(left) : '') : '🎉 Semua lunas' }));
+    list.forEach(function (b) {
+      var icon = b.state === 'paid' ? '✅' : b.state === 'late' ? '🔴' : '⏳';
+      var sub = b.state === 'paid' ? 'Lunas · ' + rp(b.paidAmount) : (b.state === 'late' ? 'Lewat ' : 'Jatuh tempo ') + dayLabel(b.due) + ' · ' + (b.amount ? rp(b.amount) : 'nominal menyesuaikan');
+      card.appendChild(el('div', { class: 'bill-row ' + b.state }, [
+        el('span', { class: 'bill-ico', text: b.emoji || '📑' }),
+        el('span', { class: 'bill-t' }, [el('b', { text: icon + ' ' + b.name }), el('small', { text: sub })]),
+        b.paid ? null : el('button', { class: 'btn ghost small', text: 'Bayar', on: { click: function () { openPayBill(b); } } }),
+      ]));
+    });
+    return card;
+  }
+
+  function openPayBill(b) {
+    var amt = el('input', { inputmode: 'numeric', value: b.amount ? String(b.amount) : '', placeholder: 'contoh: 450000' });
+    var btn = el('button', { class: 'btn primary', text: 'Tandai lunas' });
+    var close = sheet([
+      el('h3', { text: (b.emoji ? b.emoji + ' ' : '📑 ') + b.name }),
+      el('p', { class: 'muted', text: 'Dicatat sebagai pengeluaran ' + b.category + ' hari ini, atas nama ' + state.data.me + '.' }),
+      field('bayar-nominal', 'Nominal dibayar', amt),
+      el('div', { class: 'actions' }, [el('button', { class: 'btn ghost', text: 'Batal', on: { click: function () { close(); } } }), btn]),
+    ]);
+    btn.addEventListener('click', function () {
+      if (!amt.value.trim()) { amt.focus(); return; }
+      saving(btn, api('bills.pay', { id: b.id, month: state.month, amount: amt.value }), b.name + ' lunas', close);
+    });
   }
 
   function kasCard() {
@@ -493,13 +532,14 @@
   // ---------- Pengaturan ----------
   function renderSettings(v) {
     var wrap = el('div', { style: 'display:grid;gap:12px' });
-    var secs = ['Pengeluaran', 'Pemasukan', 'Sumber'].concat(state.data.people.length > 1 ? ['Kantong'] : []).concat(['Target']);
+    var secs = ['Pengeluaran', 'Pemasukan', 'Sumber'].concat(state.data.people.length > 1 ? ['Kantong'] : []).concat(['Tagihan', 'Target']);
     var labels = { Sumber: 'Sumber dana' };
     wrap.appendChild(el('div', { class: 'sections', role: 'group', 'aria-label': 'Bagian' }, secs.map(function (k) {
       return el('button', { 'aria-pressed': String(state.section === k), text: labels[k] || k, on: { click: function () { state.section = k; render(); } } });
     })));
     if (state.section === 'Kantong') wrap.appendChild(pocketSettings());
     else if (state.section === 'Target') wrap.appendChild(targetSettings());
+    else if (state.section === 'Tagihan') wrap.appendChild(billSettings());
     else wrap.appendChild(categorySettings(state.section));
     if (!inTelegram && !window.APP_API) {
       wrap.appendChild(el('section', { class: 'card' }, [
@@ -553,6 +593,50 @@
       } } }));
     });
     return sec;
+  }
+
+  function billSettings() {
+    var d = state.data;
+    var cats = d.settings.Pengeluaran.filter(function (c) { return c.active; }).map(function (c) { return c.name; });
+    var draft = (d.settings.bills || []).map(function (x) { return Object.assign({}, x); });
+    var frag = el('div', { style: 'display:grid;gap:12px' });
+    var sec = el('section', { class: 'card' });
+    function draw() {
+      sec.replaceChildren(el('h2', {}, ['Tagihan rutin', el('small', { style: 'color:var(--fg-2)', text: draft.length + ' tagihan' })]));
+      sec.appendChild(el('p', { class: 'note', style: 'margin-bottom:8px', text: 'Bot mengingatkan jam 07.00, 2 hari sebelum dan pada hari jatuh tempo. Kosongkan nominal bila berubah-ubah (mis. listrik).' }));
+      draft.forEach(function (b, i) {
+        var n = i + 1;
+        var catList = cats.indexOf(b.category) >= 0 || !b.category ? cats : cats.concat([b.category]);
+        var catSel = select(catList, b.category || (cats.indexOf('Tagihan') >= 0 ? 'Tagihan' : cats[0]));
+        b.category = catSel.value;
+        catSel.setAttribute('aria-label', 'Kategori tagihan ' + n); catSel.className = 'b-cat';
+        catSel.addEventListener('change', function () { b.category = catSel.value; });
+        var who = select([''].concat(d.people).map(function (p) { return { value: p, text: p || '— siapa saja —' }; }), b.pocket || '');
+        who.setAttribute('aria-label', 'Biasa dibayar oleh, tagihan ' + n); who.className = 'b-who';
+        who.addEventListener('change', function () { b.pocket = who.value; });
+        sec.appendChild(el('div', { class: 'brow' }, [
+          el('input', { value: b.emoji || '', maxlength: '4', placeholder: '📑', 'aria-label': 'Emoji tagihan ' + n, on: { input: function (e) { b.emoji = e.target.value; } } }),
+          el('input', { value: b.name || '', class: 'b-name', placeholder: 'Angsuran motor', 'aria-label': 'Nama tagihan ' + n, on: { input: function (e) { b.name = e.target.value; } } }),
+          el('label', { class: 'b-cap b-amt' }, ['Nominal', el('input', { value: b.amount ? String(b.amount) : '', inputmode: 'numeric', class: 'b-amt-in', placeholder: 'kosong = berubah', 'aria-label': 'Nominal tagihan ' + n, on: { input: function (e) { b.amount = e.target.value; } } })]),
+          el('label', { class: 'b-cap b-day' }, ['Tgl', el('input', { value: b.day ? String(b.day) : '', inputmode: 'numeric', class: 'b-day-in', placeholder: '1–31', 'aria-label': 'Tanggal jatuh tempo tagihan ' + n, on: { input: function (e) { b.day = e.target.value; } } })]),
+          catSel, who,
+          el('div', { class: 'tools' }, [
+            el('button', { class: 'switch', role: 'switch', 'aria-checked': String(b.active !== false), 'aria-label': 'Aktif', on: { click: function () { b.active = b.active === false; draw(); } } }),
+            el('button', { class: 'icon-btn', 'aria-label': 'Hapus tagihan', text: '🗑', on: { click: function () { draft.splice(i, 1); draw(); } } }),
+          ]),
+        ]));
+      });
+      sec.appendChild(el('button', { class: 'btn ghost', style: 'width:100%;margin-top:8px', text: '+ Tambah tagihan', on: { click: function () { draft.push({ name: '', emoji: '', amount: '', day: '', category: '', pocket: '', active: true }); draw(); } } }));
+    }
+    draw();
+    frag.appendChild(sec);
+    frag.appendChild(el('button', { class: 'btn primary', text: 'Simpan tagihan', on: { click: function (e) {
+      e.target.disabled = true;
+      api('bills.save', { bills: draft.filter(function (b) { return String(b.name || '').trim(); }) })
+        .then(function () { haptic('success'); toast('Tagihan tersimpan'); return refresh(); })
+        .catch(function (err) { e.target.disabled = false; toast(err.message); });
+    } } }));
+    return frag;
   }
 
   function targetSettings() {
