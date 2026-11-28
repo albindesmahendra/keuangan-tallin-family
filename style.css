@@ -265,3 +265,11 @@ nav.tabs button[aria-current="page"] .i { filter: none; opacity: 1; }
 .pocket-txs { margin-top: 14px; }
 .sheet-sub { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; margin: 0 0 4px; }
 .sheet-sub small { color: var(--fg-3); font-weight: 500; font-size: 12px; }
+
+/* Halaman masuk (browser biasa) */
+.login { max-width: 380px; margin: 12vh auto 0; display: grid; gap: 4px; }
+.login h1 { font-size: 22px; text-align: center; margin: 4px 0 0; }
+.login .muted { text-align: center; color: var(--fg-2); font-size: 13px; margin: 0 0 12px; }
+.login .btn { width: 100%; margin-top: 6px; }
+.login-error { color: var(--danger); font-size: 13px; font-weight: 600; margin: 0; }
+@media (max-width: 420px) { .login { margin: 8vh 16px 0; } }

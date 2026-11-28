@@ -44,10 +44,22 @@
   }
   function haptic(kind) { try { tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred(kind); } catch (e) { /* opsional */ } }
 
+  // ---------- Sesi browser (di luar Telegram) ----------
+  var inTelegram = !!(tg && tg.initData);
+  var SESSION_KEY = 'dk_session', memToken = null;
+  function getToken() {
+    try { return localStorage.getItem(SESSION_KEY) || memToken; } catch (e) { return memToken; }
+  }
+  function setToken(t) {
+    memToken = t;
+    try { if (t) localStorage.setItem(SESSION_KEY, t); else localStorage.removeItem(SESSION_KEY); } catch (e) { /* mode privat */ }
+  }
+
   // ---------- API ----------
   function api(action, payload) {
     if (window.APP_API) return window.APP_API(action, payload || {}); // dipakai untuk uji/pratinjau
-    var body = Object.assign({ api: action, initData: tg ? tg.initData : '' }, payload || {});
+    var auth = inTelegram ? { initData: tg.initData } : { session: getToken() || '' };
+    var body = Object.assign({ api: action }, auth, payload || {});
     return fetch(CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
       .then(function (r) {
         if (!r.ok) throw new Error('Server sedang bermasalah (' + r.status + '). Coba lagi sebentar.');
@@ -57,6 +69,10 @@
         try { return JSON.parse(txt); } catch (e) { throw new Error('Server Apps Script sedang sibuk atau error. Coba lagi sebentar.'); }
       })
       .then(function (j) {
+        if (!j.ok && j.error === 'unauthorized' && !inTelegram && action !== 'login') {
+          setToken(null); showLogin('Sesi berakhir. Silakan masuk lagi.');
+          throw new Error('Silakan masuk lagi.');
+        }
         if (!j.ok) throw new Error(j.error === 'unauthorized' ? 'Akses ditolak. Buka lewat tombol 📊 Dashboard di bot.' : j.error);
         return j.data;
       });
@@ -485,6 +501,12 @@
     if (state.section === 'Kantong') wrap.appendChild(pocketSettings());
     else if (state.section === 'Target') wrap.appendChild(targetSettings());
     else wrap.appendChild(categorySettings(state.section));
+    if (!inTelegram && !window.APP_API) {
+      wrap.appendChild(el('section', { class: 'card' }, [
+        el('p', { class: 'note', style: 'margin-bottom:10px', text: 'Masuk di browser sebagai ' + state.data.me + '. Ganti sandi lewat /sandi di chat pribadi bot.' }),
+        el('button', { class: 'btn ghost', style: 'width:100%', text: '🚪 Keluar dari perangkat ini', on: { click: function () { setToken(null); showLogin(); } } }),
+      ]));
+    }
     v.appendChild(wrap);
   }
 
@@ -744,17 +766,42 @@
     try { if (tg) { tg.setHeaderColor(dark ? '#0d1422' : '#f3f6fb'); tg.setBackgroundColor(dark ? '#0d1422' : '#f3f6fb'); } } catch (e) { /* versi lama */ }
   }
 
+  /** Halaman masuk untuk browser biasa. Menutupi aplikasi sampai login berhasil. */
+  function showLogin(message) {
+    state.data = null; state.txs = null; loadSeq++;
+    document.getElementById('layer').replaceChildren();
+    document.getElementById('app').hidden = true;
+    document.querySelector('nav.tabs').hidden = true;
+    var old = document.getElementById('login'); if (old) old.remove();
+    var user = el('input', { id: 'login-user', name: 'username', autocomplete: 'username', autocapitalize: 'words', required: true, placeholder: 'mis. Baba' });
+    var pass = el('input', { id: 'login-pass', name: 'password', type: 'password', autocomplete: 'current-password', required: true });
+    var err = el('p', { class: 'login-error', role: 'alert', hidden: !message, text: message || '' });
+    var btn = el('button', { class: 'btn primary', type: 'submit', text: 'Masuk' });
+    var form = el('form', { class: 'login card', id: 'login' }, [
+      el('div', { style: 'font-size:40px;text-align:center', text: '📊' }),
+      el('h1', { text: 'Dompet Keluarga' }),
+      el('p', { class: 'muted', text: 'Masuk dengan user & sandi. Sandi dibuat lewat /sandi di chat pribadi bot.' }),
+      field('login-user', 'User', user), field('login-pass', 'Sandi', pass), err, btn,
+    ]);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      btn.disabled = true; err.hidden = true;
+      api('login', { user: user.value, password: pass.value }).then(function (d) {
+        setToken(d.token); form.remove();
+        document.getElementById('app').hidden = false;
+        document.querySelector('nav.tabs').hidden = false;
+        state.tab = 'beranda'; load(null);
+      }).catch(function (x) {
+        btn.disabled = false; err.textContent = x.message; err.hidden = false; pass.select();
+      });
+    });
+    document.body.appendChild(form);
+    (user.value ? pass : user).focus();
+  }
+
   function start() {
-    if (!window.APP_API && !(tg && tg.initData)) {
-      document.querySelector('nav.tabs').hidden = true;
-      document.getElementById('app').replaceChildren(el('div', { class: 'gate' }, [el('div', {}, [
-        el('div', { style: 'font-size:40px', text: '📊' }),
-        el('h1', { text: 'Buka lewat Telegram' }),
-        el('p', { text: 'Dashboard ini hanya bisa dibuka dari tombol 📊 Dashboard di bot keuangan Anda.' }),
-      ])]));
-      return;
-    }
-    if (tg) { tg.ready(); tg.expand(); applyTheme(); tg.onEvent && tg.onEvent('themeChanged', applyTheme); }
+    if (tg && inTelegram) { tg.ready(); tg.expand(); applyTheme(); tg.onEvent && tg.onEvent('themeChanged', applyTheme); }
+    if (!window.APP_API && !inTelegram && !getToken()) return showLogin();
     load(null);
   }
   start();
