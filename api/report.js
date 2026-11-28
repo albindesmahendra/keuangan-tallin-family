@@ -2,6 +2,7 @@
 // Header wajib: x-report-secret = Environment Variable REPORT_SECRET di Vercel.
 import { ImageResponse } from '@vercel/og';
 import { reportElement } from './_report-element.js';
+import { yearElement } from './_report-year.js';
 
 export const config = { runtime: 'edge' };
 
@@ -36,5 +37,6 @@ export default async function handler(req) {
     data.target.etaLabel = `${MONTHS[Number(m) - 1]} ${y}`;
   }
   const fonts = await loadFonts();
-  return new ImageResponse(reportElement(data), { width: 1600, height: 1200, fonts, emoji: 'twemoji' });
+  const element = data.kind === 'year' ? yearElement(data) : reportElement(data);
+  return new ImageResponse(element, { width: 1600, height: 1200, fonts, emoji: 'twemoji' });
 }
