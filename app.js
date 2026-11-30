@@ -301,6 +301,35 @@
     return el('div', { class: cls, 'aria-hidden': 'true' }, [el('span', { class: 'cur', text: (n < 0 ? '−' : '') + 'Rp' }), digits]);
   }
 
+  /**
+   * Baris tombol yang bisa digeser: sisi yang masih ada lanjutannya diberi bayangan pudar + tombol ‹ ›
+   * (bisa diklik, untuk laptop). Tombol yang aktif otomatis digeser agar terlihat.
+   */
+  function hscroll(row) {
+    row.classList.add('hs-row');
+    var prev = el('button', { class: 'hs-btn prev', 'aria-label': 'Geser ke kiri', tabindex: '-1', text: '‹' });
+    var next = el('button', { class: 'hs-btn next', 'aria-label': 'Geser ke kanan', tabindex: '-1', text: '›' });
+    var box = el('div', { class: 'hs' }, [row, prev, next]);
+    function update() {
+      var max = row.scrollWidth - row.clientWidth;
+      box.classList.toggle('more-left', row.scrollLeft > 2);
+      box.classList.toggle('more-right', row.scrollLeft < max - 2);
+    }
+    function step(dir) { row.scrollBy({ left: dir * Math.max(120, row.clientWidth * 0.7), behavior: 'smooth' }); }
+    prev.addEventListener('click', function () { step(-1); });
+    next.addEventListener('click', function () { step(1); });
+    row.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    requestAnimationFrame(function () {
+      var on = row.querySelector('[aria-pressed="true"]');
+      if (on && (on.offsetLeft + on.offsetWidth > row.clientWidth || on.offsetLeft < row.scrollLeft)) {
+        row.scrollTo({ left: Math.max(0, on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2), behavior: 'instant' });
+      }
+      update();
+    });
+    return box;
+  }
+
   /** Kecilkan huruf nominal kartu kantong sampai muat (layar sempit / angka puluhan juta). */
   function fitPocketAmounts() {
     document.querySelectorAll('.pocket .saldo').forEach(function (e) {
@@ -542,7 +571,7 @@
     opts.forEach(function (o) {
       chips.appendChild(el('button', { 'aria-pressed': String(!state.cat && state.filter === o), text: o, on: { click: function () { state.filter = o; state.cat = null; render(); } } }));
     });
-    wrap.appendChild(chips);
+    wrap.appendChild(hscroll(chips));
     var list = el('section', { class: 'card' }, [el('div', { class: 'skeleton' }, [el('div', { style: 'height:60px' })])]);
     wrap.appendChild(list);
     v.appendChild(wrap);
@@ -589,9 +618,9 @@
     var wrap = el('div', { style: 'display:grid;gap:12px' });
     var secs = ['Pengeluaran', 'Pemasukan', 'Sumber'].concat(state.data.people.length > 1 ? ['Kantong'] : []).concat(['Tagihan', 'Target']);
     var labels = { Sumber: 'Sumber dana', Target: state.data.reserve ? 'Pos tabungan' : 'Target' };
-    wrap.appendChild(el('div', { class: 'sections', role: 'group', 'aria-label': 'Bagian' }, secs.map(function (k) {
+    wrap.appendChild(hscroll(el('div', { class: 'sections', role: 'group', 'aria-label': 'Bagian' }, secs.map(function (k) {
       return el('button', { 'aria-pressed': String(state.section === k), text: labels[k] || k, on: { click: function () { state.section = k; render(); } } });
-    })));
+    }))));
     if (state.section === 'Kantong') wrap.appendChild(pocketSettings());
     else if (state.section === 'Target') wrap.appendChild(targetSettings());
     else if (state.section === 'Tagihan') wrap.appendChild(billSettings());
@@ -611,15 +640,23 @@
     var fb = kind === 'Sumber' ? null : fallback(kind === 'Pemasukan' ? T_INC : T_EXP);
     state.data.settings[kind].forEach(function (s) {
       var locked = s.name === fb;
+      var row;
       var sw = el('button', { class: 'switch', role: 'switch', 'aria-checked': String(s.active), 'aria-label': (s.active ? 'Nonaktifkan ' : 'Aktifkan ') + s.name, on: { click: function () {
         if (locked) { toast('"' + s.name + '" kategori cadangan, tidak bisa dihapus'); return; }
+        // Langsung berubah di layar; simpan di belakang. Gagal → kembalikan.
+        var next = !s.active;
+        var show = function (on) { s.active = on; sw.setAttribute('aria-checked', String(on)); sw.setAttribute('aria-label', (on ? 'Nonaktifkan ' : 'Aktifkan ') + s.name); row.classList.toggle('off', !on); };
+        show(next);
         sw.disabled = true;
-        api('settings.setActive', { kind: kind, name: s.name, active: !s.active }).then(function () { toast(s.active ? 'Dihapus dari pilihan: ' + s.name : 'Diaktifkan: ' + s.name); return refresh(); }).catch(function (e) { sw.disabled = false; toast(e.message); });
+        api('settings.setActive', { kind: kind, name: s.name, active: next })
+          .then(function () { sw.disabled = false; state.txs = null; toast(next ? 'Diaktifkan: ' + s.name : 'Dihapus dari pilihan: ' + s.name); })
+          .catch(function (e) { sw.disabled = false; show(!next); toast(e.message); });
       } } });
       var nameBtn = el('button', { style: 'background:none;border:0;padding:0;text-align:left;min-width:0', on: { click: function () { openRename(kind, s); } } }, [
         el('b', { text: s.name }), el('small', { text: s.hint ? s.hint : (locked ? 'Cadangan · ketuk untuk ganti nama' : 'Ketuk untuk ganti nama') }),
       ]);
-      sec.appendChild(el('div', { class: 'set-row' + (s.active ? '' : ' off') }, [el('span', { class: 'em', text: s.emoji || (kind === 'Sumber' ? '💳' : '•') }), nameBtn, sw]));
+      row = el('div', { class: 'set-row' + (s.active ? '' : ' off') }, [el('span', { class: 'em', text: s.emoji || (kind === 'Sumber' ? '💳' : '•') }), nameBtn, sw]);
+      sec.appendChild(row);
     });
     frag.appendChild(sec);
     frag.appendChild(el('button', { class: 'btn primary', text: '+ Tambah ' + (kind === 'Sumber' ? 'sumber dana' : 'kategori ' + kind.toLowerCase()), on: { click: function () { openAdd(kind); } } }));
