@@ -938,10 +938,15 @@
   }
 
   // ---------- Mulai ----------
+  // Selalu tema terang (di Telegram maupun browser), apa pun tema Telegram/HP.
   function applyTheme() {
-    var dark = tg && tg.colorScheme === 'dark';
-    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-    try { if (tg) { tg.setHeaderColor(dark ? '#0d1422' : '#f3f6fb'); tg.setBackgroundColor(dark ? '#0d1422' : '#f3f6fb'); } } catch (e) { /* versi lama */ }
+    document.documentElement.setAttribute('data-theme', 'light');
+    try {
+      if (tg && inTelegram) {
+        tg.setHeaderColor('#f3f6fb'); tg.setBackgroundColor('#f3f6fb');
+        if (tg.setBottomBarColor) tg.setBottomBarColor('#ffffff');
+      }
+    } catch (e) { /* Telegram versi lama */ }
   }
 
   /** Halaman masuk untuk browser biasa. Menutupi aplikasi sampai login berhasil. */
@@ -978,7 +983,8 @@
   }
 
   function start() {
-    if (tg && inTelegram) { tg.ready(); tg.expand(); applyTheme(); tg.onEvent && tg.onEvent('themeChanged', applyTheme); }
+    applyTheme();
+    if (tg && inTelegram) { tg.ready(); tg.expand(); tg.onEvent && tg.onEvent('themeChanged', applyTheme); }
     if (!window.APP_API && !inTelegram && !getToken()) return showLogin();
     load(null);
   }
