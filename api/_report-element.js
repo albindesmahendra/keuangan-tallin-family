@@ -167,10 +167,13 @@ export function reportElement(d) {
   const kasPart = showKas ? [
     row(text(`${kb.emoji || '🏦'} Kas Besar`, { fontSize: 21, fontWeight: 800, color: C.fg }), text(rp(kb.balance), { fontSize: 24, fontWeight: 800, color: kb.balance < 0 ? C.danger : C.fg })),
     text(`Bulan ini: setor ${short(kb.monthIn)} · ambil ${short(kb.monthOut)}`, { fontSize: 16, color: C.fg2 }),
+    (kb.pots || []).filter((p) => p.balance).length > 1
+      ? text('Pos: ' + kb.pots.filter((p) => p.balance).sort((a, b) => b.balance - a.balance).slice(0, 3).map((p) => `${p.name} ${short(p.balance)}`).join(' · '), { fontSize: 16, color: C.fg2 })
+      : null,
     h('div', { height: 2, background: C.line, margin: '4px 0' }),
-  ] : [];
+  ].filter(Boolean) : [];
   const targetCard = card({ padding: '22px 26px', gap: 8 }, kasPart.concat([
-    row(text('🎯 Target tabungan', { fontSize: 21, fontWeight: 800, color: C.fg }), text('diisi berurutan', { fontSize: 17, color: C.fg3 })),
+    row(text('🎯 Target tabungan', { fontSize: 21, fontWeight: 800, color: C.fg }), text(d.potMode ? 'per pos' : 'diisi berurutan', { fontSize: 17, color: C.fg3 })),
     t
       ? h('div', { flexDirection: 'column', gap: 8 }, [
         row(text(`${t.emoji || ''} ${t.name}`, { fontSize: 18, color: C.fg }), text(`${t.pct}%`, { fontSize: 18, fontWeight: 700, color: C.fg })),
