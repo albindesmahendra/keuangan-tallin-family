@@ -71,17 +71,23 @@ header.top p { margin: 2px 0 0; color: var(--fg-2); font-size: 13px; }
 .pill.bad { background: var(--danger-soft); color: var(--danger); }
 
 /* Kantong */
-.pockets { display: grid; grid-auto-flow: column; grid-auto-columns: 86%; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; scrollbar-width: none; }
+.pockets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pockets.single { grid-template-columns: 1fr; }
 .pockets::-webkit-scrollbar { display: none; }
-.pocket { scroll-snap-align: start; border: 0; border-radius: var(--r); padding: 16px; color: #fff; text-align: left; position: relative; overflow: hidden; min-height: 150px; display: flex; flex-direction: column; justify-content: space-between; transition: transform .15s; }
+.pocket { border: 0; border-radius: 20px; padding: 14px; color: #fff; text-align: left; position: relative; overflow: hidden; min-width: 0; display: flex; flex-direction: column; gap: 8px; transition: transform .15s; }
 .pocket:active { transform: scale(.98); }
 .pocket.baba { background: linear-gradient(140deg, var(--baba-1), var(--baba-2)); }
 .pocket.bubu { background: linear-gradient(140deg, var(--bubu-1), var(--bubu-2)); }
-.pocket::after { content: ""; position: absolute; width: 140px; height: 140px; border-radius: 50%; background: rgba(255, 255, 255, .12); right: -40px; top: -50px; }
+.pocket::after { content: ""; position: absolute; width: 110px; height: 110px; border-radius: 50%; background: rgba(255, 255, 255, .12); right: -40px; top: -50px; pointer-events: none; }
 .pocket .who { display: flex; align-items: center; gap: 8px; font-weight: 700; }
 .avatar { width: 30px; height: 30px; border-radius: 50%; background: rgba(255, 255, 255, .25); display: grid; place-items: center; font-weight: 800; font-size: 13px; }
-.pocket .saldo { font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
-.pocket .flow { display: flex; gap: 12px; font-size: 12px; opacity: .95; flex-wrap: wrap; }
+.pocket .who { font-size: 14px; min-width: 0; }
+.pocket .who .avatar { width: 30px; height: 30px; font-size: 15px; flex-shrink: 0; }
+.pocket .saldo { font-size: 22px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; line-height: 1.15; overflow: hidden; }
+.pocket .saldo .cur { font-size: 13px; font-weight: 700; opacity: .9; margin-right: 3px; letter-spacing: 0; }
+.pocket .saldo.long { font-size: 19px; }
+.pocket .saldo.xlong { font-size: 16px; }
+.pocket .flow { display: flex; gap: 4px 10px; font-size: 12px; opacity: .95; flex-wrap: wrap; }
 .pocket .tap { font-size: 11px; opacity: .85; }
 .dots { display: flex; justify-content: center; gap: 6px; margin-top: 8px; }
 .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line); }
@@ -205,8 +211,7 @@ nav.tabs button[aria-current="page"] .i { filter: none; opacity: 1; }
   nav.tabs button { grid-auto-flow: column; justify-content: start; gap: 10px; font-size: 14px; padding: 10px 12px; border-radius: 12px; }
   nav.tabs button[aria-current="page"] { background: var(--primary-soft); }
   .app { margin-left: calc(210px + max(24px, (100vw - 210px - 760px) / 2)); max-width: 760px; padding-bottom: 40px; }
-  .pockets { grid-auto-flow: row; grid-template-columns: 1fr 1fr; overflow: visible; }
-  .dots { display: none; }
+
   .scrim { align-items: center; }
   .sheet { border-radius: 22px; }
   .toast { bottom: 24px; }
@@ -291,3 +296,14 @@ nav.tabs button[aria-current="page"] .i { filter: none; opacity: 1; }
 .brow .b-who { grid-column: 3 / -1; }
 .brow .b-cap { display: grid; gap: 4px; font-size: 11px; font-weight: 700; color: var(--fg-3); }
 .brow .tools { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; align-items: center; }
+
+/* Pos tabungan */
+.pot-list { display: grid; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.pot-head { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.pot-head .num { font-weight: 700; }
+.pot .track { margin-top: 6px; }
+.pot.minus .pot-head .num { color: var(--danger); }
+.kas-card .kas-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.kas-card .kas-actions .btn:nth-child(3) { grid-column: 1 / -1; }
+.kas-dir.pos { background: var(--primary-soft); color: var(--primary); }
+.kas-row .amt.pos { color: var(--primary); }

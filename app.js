@@ -219,7 +219,7 @@
     // Tagihan, Kas Besar, target, dan anggaran tepat di atas arus kas 6 bulan.
     if (d.bills) wrap.appendChild(billsCard());
     if (d.reserve && d.people.length) wrap.appendChild(kasCard());
-    wrap.appendChild(targetCard());
+    if (!d.reserve) wrap.appendChild(targetCard()); // dengan Kas Besar, target tampil sebagai pos di kartu Kas Besar
     var bsec = el('section', { class: 'card' }, [el('h2', {}, ['Anggaran', el('button', { class: 'link', text: 'Semua ›', on: { click: function () { go('anggaran'); } } })])]);
     if (d.budget.status === 'active') {
       d.budget.items.slice().sort(function (a, b) { return b.pct - a.pct; }).slice(0, 4).forEach(function (it) { bsec.appendChild(budgetRow(it)); });
@@ -228,6 +228,7 @@
 
     wrap.appendChild(cashflowCard());
     v.appendChild(wrap);
+    requestAnimationFrame(fitPocketAmounts);
   }
 
   function budgetNote() {
@@ -293,32 +294,45 @@
     return card;
   }
 
+  /** Nominal kartu kantong: "Rp" kecil + angka; huruf mengecil bila angkanya panjang (sampai puluhan juta). */
+  function pocketAmount(n) {
+    var digits = rp(Math.abs(n)).replace('Rp ', '');
+    var cls = 'saldo num' + (digits.length >= 11 ? ' xlong' : digits.length >= 9 ? ' long' : '');
+    return el('div', { class: cls, 'aria-hidden': 'true' }, [el('span', { class: 'cur', text: (n < 0 ? '−' : '') + 'Rp' }), digits]);
+  }
+
+  /** Kecilkan huruf nominal kartu kantong sampai muat (layar sempit / angka puluhan juta). */
+  function fitPocketAmounts() {
+    document.querySelectorAll('.pocket .saldo').forEach(function (e) {
+      e.style.fontSize = '';
+      var size = parseFloat(getComputedStyle(e).fontSize);
+      while (e.scrollWidth > e.clientWidth + 1 && size > 12) { size -= 1; e.style.fontSize = size + 'px'; }
+    });
+  }
+  window.addEventListener('resize', function () { if (document.querySelector('.pocket')) fitPocketAmounts(); });
+
   function pocketsSection() {
     var d = state.data;
     var sec = el('section', { 'aria-label': 'Kantong' }, [el('h2', { style: 'font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between' }, ['👛 Kantong', el('small', { style: 'color:var(--primary);font-size:12px', text: 'Ketuk untuk detail' })])]);
-    var row = el('div', { class: 'pockets' });
+    var row = el('div', { class: 'pockets' + (d.pockets.length === 1 ? ' single' : '') });
     d.pockets.forEach(function (p) {
       var info = d.settings.Kantong.filter(function (k) { return k.name === p.name; })[0] || {};
+      var moved = p.ke + (p.keKas || 0);
       row.appendChild(el('button', { class: 'pocket ' + pocketClass(p.name), 'aria-label': 'Kantong ' + p.name + ', sisa ' + rp(p.sisa), on: { click: function () { openPocket(p); } } }, [
-        el('div', { class: 'who' }, [el('span', { class: 'avatar', text: info.emoji || p.name.charAt(0) }), 'Kantong ' + p.name]),
-        el('div', {}, [
-          el('div', { class: 'saldo num', text: rp(p.sisa) }),
-          el('div', { class: 'flow num' }, [el('span', { text: '↓ ' + short(p.masuk + p.dari) }), el('span', { text: '↑ ' + short(p.belanja) }), p.ke ? el('span', { text: '🔁 ' + short(p.ke) }) : null]),
+        el('div', { class: 'who' }, [el('span', { class: 'avatar', text: info.emoji || p.name.charAt(0) }), p.name]),
+        pocketAmount(p.sisa),
+        el('div', { class: 'flow num' }, [
+          el('span', { text: '↓ ' + short(p.masuk + p.dari + (p.dariKas || 0)) }),
+          el('span', { text: '↑ ' + short(p.belanja) }),
+          moved ? el('span', { text: '🔁 ' + short(moved) }) : null,
         ]),
-        el('div', { class: 'tap', text: 'Lihat rincian ›' }),
+        el('div', { class: 'tap', text: 'Rincian ›' }),
       ]));
     });
     sec.appendChild(row);
-    if (d.pockets.length > 1) {
-      var dots = el('div', { class: 'dots', 'aria-hidden': 'true' }, d.pockets.map(function (_, i) { return el('i', { class: i === 0 ? 'on' : '' }); }));
-      row.addEventListener('scroll', function () {
-        var i = Math.round(row.scrollLeft / (row.clientWidth * 0.86));
-        Array.prototype.forEach.call(dots.children, function (dt, j) { dt.className = j === i ? 'on' : ''; });
-      });
-      sec.appendChild(dots);
-    }
     return sec;
   }
+
 
   function billsCard() {
     var list = state.data.bills || [];
@@ -360,28 +374,45 @@
 
   function kasCard() {
     var k = state.data.reserve;
+    var pots = k.pots || [];
     var card = el('section', { class: 'card kas-card', 'aria-label': 'Kas Besar' }, [
-      el('h2', {}, [(k.emoji || '🏦') + ' Kas Besar', el('small', { style: 'color:var(--fg-2)', text: 'rekening tabungan' })]),
+      el('h2', {}, [(k.emoji || '🏦') + ' Kas Besar', el('button', { class: 'link', text: 'Atur pos ›', on: { click: function () { state.section = 'Target'; go('pengaturan'); } } })]),
       el('div', { class: 'kas-balance num', text: rp(k.balance) }),
       el('div', { class: 'meta num', text: monthLabel(state.month) + ' · setor ' + short(k.monthIn) + ' · ambil ' + short(k.monthOut) }),
-      el('div', { class: 'actions', style: 'margin-top:12px' }, [
-        el('button', { class: 'btn primary', text: '⬇️ Setor', on: { click: function () { openKas('in'); } } }),
-        el('button', { class: 'btn ghost', text: '⬆️ Ambil', on: { click: function () { openKas('out'); } } }),
-      ]),
     ]);
+    if (pots.length > 1 || (pots[0] && pots[0].balance)) {
+      var pl = el('div', { class: 'pot-list' });
+      pots.forEach(function (p) {
+        var pct = p.target ? Math.min(100, Math.max(0, p.pct)) : null;
+        pl.appendChild(el('div', { class: 'pot' + (p.balance < 0 ? ' minus' : '') }, [
+          el('div', { class: 'pot-head' }, [
+            el('span', { text: (p.emoji || '•') + ' ' + p.name }),
+            el('span', { class: 'num', text: rp(p.balance) + (p.target ? ' / ' + short(p.target) : '') }),
+          ]),
+          p.target ? el('div', { class: 'track' }, [el('i', { style: 'width:' + pct + '%;background:' + (pct >= 100 ? 'var(--income)' : 'var(--primary)') })]) : null,
+        ]));
+      });
+      card.appendChild(pl);
+    }
+    card.appendChild(el('div', { class: 'actions kas-actions', style: 'margin-top:12px' }, [
+      el('button', { class: 'btn primary', text: '⬇️ Setor', on: { click: function () { openKas('in'); } } }),
+      el('button', { class: 'btn ghost', text: '⬆️ Ambil', on: { click: function () { openKas('out'); } } }),
+      pots.length > 1 ? el('button', { class: 'btn ghost', text: '↔ Pindah pos', on: { click: function () { openMovePot(); } } }) : null,
+    ]));
     if (!k.recent.length && !k.start) {
       card.appendChild(el('p', { class: 'note', style: 'margin-top:10px', text: 'Sisa tiap bulan dipindah ke sini. Isi saldo awal rekening tabungan di Pengaturan › Kantong.' }));
       return card;
     }
     var list = el('div', { class: 'kas-list' });
     k.recent.slice(0, 5).forEach(function (r) {
+      var isPos = r.dir === 'pos';
       list.appendChild(el('div', { class: 'kas-row' }, [
-        el('span', { class: 'kas-dir ' + r.dir, text: r.dir === 'in' ? '+' : '−' }),
+        el('span', { class: 'kas-dir ' + r.dir, text: isPos ? '↔' : r.dir === 'in' ? '+' : '−' }),
         el('span', { class: 'kas-t' }, [
-          el('span', { class: 'line' }, [el('b', { text: r.dir === 'in' ? 'Setor' : 'Ambil' }), whoBadge(r.person)]),
-          el('small', { text: dayLabel(r.date) + (r.note ? ' · ' + r.note : '') }),
+          el('span', { class: 'line' }, [el('b', { text: isPos ? 'Pindah pos' : r.dir === 'in' ? 'Setor' : 'Ambil' }), isPos ? null : whoBadge(r.person)]),
+          el('small', { text: dayLabel(r.date) + ' · ' + (isPos ? String(r.pos).replace('>', '→') : r.pos) + (r.note ? ' · ' + r.note : '') }),
         ]),
-        el('span', { class: 'num amt ' + (r.dir === 'in' ? 'in' : 'out'), text: (r.dir === 'in' ? '+' : '−') + short(r.amount) }),
+        el('span', { class: 'num amt ' + (isPos ? 'pos' : r.dir === 'in' ? 'in' : 'out'), text: (isPos ? '' : r.dir === 'in' ? '+' : '−') + short(r.amount) }),
       ]));
     });
     card.appendChild(list);
@@ -394,18 +425,42 @@
     var amt = el('input', { inputmode: 'numeric', placeholder: 'contoh: 500000' });
     var date = el('input', { type: 'date', value: d.isCurrent ? localToday() : state.month + '-01' });
     var reason = el('input', { placeholder: isIn ? 'opsional, mis. sisa Oktober' : 'wajib, mis. bayar sekolah', maxlength: '100' });
+    var pots = d.reserve.pots || [{ name: 'Umum', balance: d.reserve.balance }];
+    var pot = select(pots.map(function (p) { return { value: p.name, text: (p.emoji ? p.emoji + ' ' : '') + p.name + ' · ' + rp(p.balance) }; }), 'Umum');
     var btn = el('button', { class: 'btn primary', text: 'Simpan' });
     var close = sheet([
       el('h3', { text: isIn ? '⬇️ Setor ke Kas Besar' : '⬆️ Ambil dari Kas Besar' }),
       el('p', { class: 'muted', text: isIn ? 'Uang keluar dari kantong, masuk ke rekening tabungan.' : 'Saldo Kas Besar ' + rp(d.reserve.balance) + '. Uang masuk ke kantong yang dipilih.' }),
-      field('kas-orang', isIn ? 'Dari kantong' : 'Ke kantong', who), field('kas-nominal', 'Nominal', amt),
+      field('kas-orang', isIn ? 'Dari kantong' : 'Ke kantong', who),
+      pots.length > 1 ? field('kas-pos', isIn ? 'Masuk ke pos' : 'Ambil dari pos', pot) : null,
+      field('kas-nominal', 'Nominal', amt),
       field('kas-alasan', isIn ? 'Keterangan' : 'Alasan mengambil', reason), field('kas-tanggal', 'Tanggal', date),
       el('div', { class: 'actions' }, [el('button', { class: 'btn ghost', text: 'Batal', on: { click: function () { close(); } } }), btn]),
     ]);
     btn.addEventListener('click', function () {
       if (!amt.value.trim()) { amt.focus(); return; }
       if (!isIn && !reason.value.trim()) { reason.focus(); toast('Tulis alasan mengambil dulu'); return; }
-      saving(btn, api('moveMoney', { from: isIn ? who.value : KAS, to: isIn ? KAS : who.value, amount: amt.value, date: date.value, note: reason.value.trim() }), 'Tersimpan', close);
+      saving(btn, api('moveMoney', { from: isIn ? who.value : KAS, to: isIn ? KAS : who.value, amount: amt.value, date: date.value, note: reason.value.trim(), pos: pot.value }), 'Tersimpan', close);
+    });
+  }
+
+  function openMovePot() {
+    var pots = state.data.reserve.pots;
+    var opts = pots.map(function (p) { return { value: p.name, text: (p.emoji ? p.emoji + ' ' : '') + p.name + ' · ' + rp(p.balance) }; });
+    var from = select(opts, 'Umum');
+    var to = select(opts, (pots[1] || pots[0]).name);
+    var amt = el('input', { inputmode: 'numeric', placeholder: 'contoh: 1000000' });
+    var btn = el('button', { class: 'btn primary', text: 'Pindahkan' });
+    var close = sheet([
+      el('h3', { text: '↔ Pindah pos' }),
+      el('p', { class: 'muted', text: 'Uang tetap di rekening tabungan; hanya pembagian posnya yang berubah.' }),
+      field('pos-dari', 'Dari pos', from), field('pos-ke', 'Ke pos', to), field('pos-nominal', 'Nominal', amt),
+      el('div', { class: 'actions' }, [el('button', { class: 'btn ghost', text: 'Batal', on: { click: function () { close(); } } }), btn]),
+    ]);
+    btn.addEventListener('click', function () {
+      if (!amt.value.trim()) { amt.focus(); return; }
+      if (from.value === to.value) { toast('Pilih dua pos yang berbeda'); return; }
+      saving(btn, api('reserve.movePos', { from: from.value, to: to.value, amount: amt.value }), 'Pos dipindah', close);
     });
   }
 
@@ -533,7 +588,7 @@
   function renderSettings(v) {
     var wrap = el('div', { style: 'display:grid;gap:12px' });
     var secs = ['Pengeluaran', 'Pemasukan', 'Sumber'].concat(state.data.people.length > 1 ? ['Kantong'] : []).concat(['Tagihan', 'Target']);
-    var labels = { Sumber: 'Sumber dana' };
+    var labels = { Sumber: 'Sumber dana', Target: state.data.reserve ? 'Pos tabungan' : 'Target' };
     wrap.appendChild(el('div', { class: 'sections', role: 'group', 'aria-label': 'Bagian' }, secs.map(function (k) {
       return el('button', { 'aria-pressed': String(state.section === k), text: labels[k] || k, on: { click: function () { state.section = k; render(); } } });
     })));
@@ -641,39 +696,41 @@
 
   function targetSettings() {
     var t = state.data.targets;
-    var draft = t.all.map(function (x) { return { name: x.name, emoji: x.emoji, amount: x.amount, active: x.active }; });
+    var potMode = !!state.data.reserve;
+    var draft = t.all.map(function (x) { return { name: x.name, from: x.name, emoji: x.emoji, amount: x.amount, active: x.active }; });
     var frag = el('div', { style: 'display:grid;gap:12px' });
     var sec = el('section', { class: 'card' });
     var start = el('input', { id: 'mulai-menabung', type: 'month', value: t.start || state.data.month });
     function draw() {
-      sec.replaceChildren(el('h2', {}, ['Target (diisi berurutan)', el('small', { style: 'color:var(--fg-2)', text: draft.length + ' target' })]));
-      if (!draft.length) sec.appendChild(el('p', { class: 'empty', text: 'Belum ada target. Tambahkan di bawah.' }));
+      sec.replaceChildren(el('h2', {}, [potMode ? 'Pos tabungan Kas Besar' : 'Target (diisi berurutan)', el('small', { style: 'color:var(--fg-2)', text: draft.length + (potMode ? ' pos' : ' target') })]));
+      if (potMode) sec.appendChild(el('p', { class: 'note', style: 'margin-bottom:8px', text: 'Pos "Umum" selalu ada (saldo awal & setoran tanpa pos). Nominal = target, boleh kosong. Ganti nama ikut memperbarui catatan lama.' }));
+      if (!draft.length) sec.appendChild(el('p', { class: 'empty', text: potMode ? 'Belum ada pos. Tambahkan di bawah, mis. Dana Darurat, Sekolah, Lebaran.' : 'Belum ada target. Tambahkan di bawah.' }));
       draft.forEach(function (d, i) {
         var em = el('input', { value: d.emoji, maxlength: '4', 'aria-label': 'Emoji target ' + (i + 1), placeholder: '🎯', on: { input: function (e) { d.emoji = e.target.value; } } });
         var nm = el('input', { value: d.name, 'aria-label': 'Nama target ' + (i + 1), placeholder: 'Dana Darurat', on: { input: function (e) { d.name = e.target.value; } } });
-        var am = el('input', { value: d.amount ? String(d.amount) : '', inputmode: 'numeric', 'aria-label': 'Nominal target ' + (i + 1), placeholder: '10000000', on: { input: function (e) { d.amount = e.target.value; } } });
+        var am = el('input', { value: d.amount ? String(d.amount) : '', inputmode: 'numeric', 'aria-label': 'Nominal target ' + (i + 1), placeholder: potMode ? 'target (opsional)' : '10000000', on: { input: function (e) { d.amount = e.target.value; } } });
         sec.appendChild(el('div', { class: 'trow' }, [em, nm, am, el('div', { class: 'tools' }, [
-          el('span', { class: 'note', style: 'margin-right:auto', text: 'Urutan ' + (i + 1) }),
+          el('span', { class: 'note', style: 'margin-right:auto', text: (potMode ? 'Pos ' : 'Urutan ') + (i + 1) }),
           el('button', { class: 'icon-btn', 'aria-label': 'Naikkan', text: '↑', disabled: i === 0, on: { click: function () { draft.splice(i - 1, 0, draft.splice(i, 1)[0]); draw(); } } }),
           el('button', { class: 'icon-btn', 'aria-label': 'Turunkan', text: '↓', disabled: i === draft.length - 1, on: { click: function () { draft.splice(i + 1, 0, draft.splice(i, 1)[0]); draw(); } } }),
           el('button', { class: 'switch', role: 'switch', 'aria-checked': String(d.active !== false), 'aria-label': 'Aktif', on: { click: function () { d.active = d.active === false; draw(); } } }),
           el('button', { class: 'icon-btn', 'aria-label': 'Hapus target', text: '🗑', on: { click: function () { draft.splice(i, 1); draw(); } } }),
         ])]));
       });
-      sec.appendChild(el('button', { class: 'btn ghost', style: 'width:100%;margin-top:8px', text: '+ Tambah target', on: { click: function () { draft.push({ name: '', emoji: '', amount: '', active: true }); draw(); } } }));
+      sec.appendChild(el('button', { class: 'btn ghost', style: 'width:100%;margin-top:8px', text: potMode ? '+ Tambah pos' : '+ Tambah target', on: { click: function () { draft.push({ name: '', emoji: '', amount: '', active: true }); draw(); } } }));
     }
     draw();
     frag.appendChild(sec);
-    frag.appendChild(el('section', { class: 'card' }, [
+    if (!potMode) frag.appendChild(el('section', { class: 'card' }, [
       el('div', { class: 'field' }, [el('label', { for: 'mulai-menabung', text: 'Mulai menabung (bulan pertama yang dihitung)' }), start]),
       el('p', { class: 'note', text: 'Tabungan = jumlah sisa (pemasukan − pengeluaran) bulan-bulan yang sudah selesai sejak bulan ini. Bulan minus ikut mengurangi.' }),
     ]));
-    frag.appendChild(el('button', { class: 'btn primary', text: 'Simpan target', on: { click: function (e) {
+    frag.appendChild(el('button', { class: 'btn primary', text: potMode ? 'Simpan pos' : 'Simpan target', on: { click: function (e) {
       e.target.disabled = true;
       var list = draft.filter(function (d) { return String(d.name || '').trim(); });
       api('targets.save', { targets: list })
-        .then(function () { return start.value && start.value !== t.start ? api('targets.setStart', { month: start.value }) : null; })
-        .then(function () { haptic('success'); toast('Target tersimpan'); return refresh(); })
+        .then(function () { return !potMode && start.value && start.value !== t.start ? api('targets.setStart', { month: start.value }) : null; })
+        .then(function () { haptic('success'); toast(potMode ? 'Pos tersimpan' : 'Target tersimpan'); return refresh(); })
         .catch(function (err) { e.target.disabled = false; toast(err.message); });
     } } }));
     return frag;
