@@ -943,7 +943,7 @@
     document.documentElement.setAttribute('data-theme', 'light');
     try {
       if (tg && inTelegram) {
-        tg.setHeaderColor('#f3f6fb'); tg.setBackgroundColor('#f3f6fb');
+        tg.setHeaderColor('#f5f5f7'); tg.setBackgroundColor('#f5f5f7');
         if (tg.setBottomBarColor) tg.setBottomBarColor('#ffffff');
       }
     } catch (e) { /* Telegram versi lama */ }
