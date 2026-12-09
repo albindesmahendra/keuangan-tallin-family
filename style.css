@@ -366,3 +366,9 @@ nav.tabs { background: var(--glass); border-color: var(--glass-border); -webkit-
 .tx .amt.out { color: var(--fg); }
 .mono-num, .hero .big, .stat .value, .kas-balance, .pocket .saldo, .tx .amt { word-spacing: -.4em; }
 .hero .big { font-size: 31px; }
+
+/* Kantong acara (dinas, liburan) */
+.pocket.event { background: linear-gradient(140deg, #312e81, #6366f1); }
+.kv .num.neg { color: var(--danger); }
+.field input[disabled] { background: var(--surface-2); color: var(--fg-2); }
+.pocket.event { grid-column: 1 / -1; }

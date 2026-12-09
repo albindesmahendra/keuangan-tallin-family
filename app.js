@@ -10,6 +10,7 @@
   var MONTHS_LONG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   var T_EXP = 'Pengeluaran', T_INC = 'Pemasukan', T_MOVE = 'Pindah Kantong';
   var KAS = 'Kas Besar';
+  var T_EV_IN = 'Dana Acara', T_EV_OUT = 'Belanja Acara'; // kantong acara uang kantor (bukan keuangan keluarga)
 
   function rp(n) {
     var s = Math.round(Math.abs(n || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -358,8 +359,123 @@
         el('div', { class: 'tap', text: 'Rincian ›' }),
       ]));
     });
+    (d.events || []).filter(function (ev) { return ev.status !== 'Selesai'; }).forEach(function (ev) {
+      row.appendChild(el('button', { class: 'pocket event', 'aria-label': 'Kantong acara ' + ev.name + ', sisa ' + rp(ev.balance), on: { click: function () { openEvent(ev); } } }, [
+        el('div', { class: 'who' }, [el('span', { class: 'avatar', text: ev.emoji || '🧳' }), ev.name]),
+        pocketAmount(ev.balance),
+        el('div', { class: 'flow num' }, [el('span', { text: '📅 ' + eventPeriod(ev) }), el('span', { text: ev.people.join(' & ') })]),
+        el('div', { class: 'tap', text: (ev.status === 'Aktif' ? (ev.family ? 'Uang keluarga' : 'Uang kantor') : ev.status) + ' · Rincian ›' }),
+      ]));
+    });
+    if (row.children.length === 1) row.classList.add('single'); else row.classList.remove('single');
     sec.appendChild(row);
     return sec;
+  }
+
+  // ---------- Kantong acara ----------
+  function eventPeriod(ev) {
+    var a = ev.start.split('-'), b = ev.end.split('-');
+    return a[1] === b[1] ? (+a[2]) + '–' + (+b[2]) + ' ' + MONTHS[+b[1] - 1] : (+a[2]) + ' ' + MONTHS[+a[1] - 1] + '–' + (+b[2]) + ' ' + MONTHS[+b[1] - 1];
+  }
+  function eventEmoji(name) {
+    var ev = (state.data.events || []).filter(function (e) { return e.name === name; })[0];
+    return (ev && ev.emoji) || '🧳';
+  }
+
+  function openEvent(ev) {
+    var listBox = el('div', { class: 'pocket-txs' }, [el('div', { class: 'skeleton' }, [el('div', { style: 'height:60px' })])]);
+    var close = sheet([
+      el('h3', { text: (ev.emoji || '🧳') + ' ' + ev.name }),
+      el('p', { class: 'muted', text: eventPeriod(ev) + ' · untuk ' + ev.people.join(' & ') + ' · ' + (ev.family ? 'uang keluarga' : 'uang kantor (tidak dihitung pengeluaran keluarga)') }),
+      el('div', { class: 'kv num' }, [
+        el('span', { text: 'Dana masuk' }), el('span', { class: 'num', text: rp(ev.dana) }),
+        el('span', { text: 'Terpakai' }), el('span', { class: 'num', text: '−' + rp(ev.pakai) }),
+        ev.kembali ? el('span', { text: 'Dikembalikan' }) : null, ev.kembali ? el('span', { class: 'num', text: '−' + rp(ev.kembali) }) : null,
+        el('span', { class: 'total', text: 'Sisa' }), el('span', { class: 'num total' + (ev.balance < 0 ? ' neg' : ''), text: rp(ev.balance) }),
+      ]),
+      ev.status !== 'Aktif' ? el('p', { class: 'note', style: 'margin:-6px 0 12px', text: 'Status: ' + ev.status + (ev.closing ? ' — ' + ev.closing : '') }) : null,
+      el('div', { class: 'actions' }, [
+        el('button', { class: 'btn primary', text: '⬇️ Isi dana', on: { click: function () { close(); openEventFund(ev); } } }),
+        el('button', { class: 'btn ghost', text: '⚙️ Atur', on: { click: function () { close(); openEventEdit(ev); } } }),
+      ]),
+      listBox,
+    ]);
+    function fill() {
+      var rows = (state.txs || []).filter(function (t) { return t.acara === ev.name; });
+      listBox.replaceChildren(el('h4', { class: 'sheet-sub' }, ['Transaksi ' + monthLabel(state.month, true), el('small', { text: rows.length + ' catatan' })]));
+      if (!rows.length) listBox.appendChild(el('p', { class: 'empty', text: 'Belum ada transaksi di kantong ini.' }));
+      rows.forEach(function (t) { var r = txRow(t); r.addEventListener('click', close, true); listBox.appendChild(r); });
+    }
+    if (state.txs) fill(); else loadTxs().then(fill).catch(function (e) { listBox.replaceChildren(el('p', { class: 'empty', text: e.message })); });
+  }
+
+  function openEventFund(ev) {
+    var amt = el('input', { inputmode: 'numeric', placeholder: 'contoh: 3000000' });
+    var date = el('input', { type: 'date', value: state.data.isCurrent ? localToday() : state.month + '-01' });
+    var note = el('input', { placeholder: ev.family ? 'opsional' : 'mis. uang dinas dari kantor', maxlength: '100' });
+    var btn = el('button', { class: 'btn primary', text: 'Simpan' });
+    var close = sheet([
+      el('h3', { text: '⬇️ Isi ' + ev.name }),
+      el('p', { class: 'muted', text: ev.family ? 'Uang keluarga: dipindah dari kantong ' + state.data.me + '.' : 'Uang kantor: tidak dihitung sebagai pemasukan keluarga.' }),
+      field('acara-nominal', 'Nominal', amt), field('acara-catatan', 'Catatan', note), field('acara-tanggal', 'Tanggal', date),
+      el('div', { class: 'actions' }, [el('button', { class: 'btn ghost', text: 'Batal', on: { click: function () { close(); } } }), btn]),
+    ]);
+    btn.addEventListener('click', function () {
+      if (!amt.value.trim()) { amt.focus(); return; }
+      saving(btn, api('events.fund', { id: ev.id, amount: amt.value, date: date.value, note: note.value.trim() }), 'Dana masuk', close);
+    });
+  }
+
+  /** Buat (ev = null) atau atur kantong acara. */
+  function openEventEdit(ev) {
+    var people = state.data.people;
+    var whoOpts = people.map(function (n) { return { value: n, text: n + ' saja' }; }).concat(people.length > 1 ? [{ value: '*', text: 'Keduanya' }] : []);
+    var curWho = ev ? (ev.people.length > 1 ? '*' : ev.people[0]) : (people.indexOf(state.data.me) >= 0 ? state.data.me : people[0]);
+    var name = el('input', { value: ev ? ev.name : '', placeholder: 'mis. Dinas Jakarta', maxlength: '40', disabled: !!ev });
+    var emoji = el('input', { value: ev ? ev.emoji : '🧳', maxlength: '4' });
+    var start = el('input', { type: 'date', value: ev ? ev.start : localToday() });
+    var end = el('input', { type: 'date', value: ev ? ev.end : localToday() });
+    var who = select(whoOpts, curWho);
+    var money = select([{ value: '0', text: '💼 Uang kantor' }, { value: '1', text: '👨‍👩‍👧 Uang keluarga' }], ev && ev.family ? '1' : '0');
+    var moneyNote = el('p', { class: 'note', style: 'margin:-6px 0 12px' });
+    function explain() { moneyNote.textContent = money.value === '1' ? 'Belanja tetap dihitung pengeluaran keluarga, tapi tidak mengurangi kantong pribadi.' : 'Dana & belanja di luar keuangan keluarga (tidak masuk pengeluaran, anggaran, sisa bulan).'; }
+    money.addEventListener('change', explain);
+    if (!ev) name.addEventListener('input', function () { money.value = /dinas|kantor/i.test(name.value) ? '0' : '1'; explain(); });
+    explain();
+    var btn = el('button', { class: 'btn primary', text: ev ? 'Simpan' : 'Buat' });
+    var del = ev && !ev.count ? el('button', { class: 'btn danger', style: 'width:100%;margin-top:10px', text: '🗑 Hapus kantong acara' }) : null;
+    var close = sheet([
+      el('h3', { text: ev ? '⚙️ Atur ' + ev.name : '🧳 Kantong acara baru' }),
+      el('p', { class: 'muted', text: 'Selama periode ini, pengeluaran orang yang dipilih otomatis diambil dari kantong acara.' }),
+      el('div', { style: 'display:grid;grid-template-columns:64px 1fr;gap:8px' }, [field('acara-emoji', 'Emoji', emoji), field('acara-nama', 'Nama', name)]),
+      el('div', { class: 'row-2' }, [field('acara-mulai', 'Mulai', start), field('acara-selesai', 'Selesai', end)]),
+      field('acara-untuk', 'Pengeluaran siapa', who), field('acara-uang', 'Sumber dana', money), moneyNote,
+      el('div', { class: 'actions' }, [el('button', { class: 'btn ghost', text: 'Batal', on: { click: function () { close(); } } }), btn]),
+      del,
+    ]);
+    btn.addEventListener('click', function () {
+      if (!ev && !name.value.trim()) { name.focus(); return; }
+      if (start.value > end.value) { toast('Tanggal mulai harus sebelum selesai'); return; }
+      var body = { emoji: emoji.value.trim(), start: start.value, end: end.value, people: who.value === '*' ? people.slice() : [who.value], family: money.value === '1' };
+      saving(btn, ev ? api('events.update', Object.assign({ id: ev.id }, body)) : api('events.save', Object.assign({ name: name.value.trim() }, body)), 'Tersimpan', close);
+    });
+    if (del) del.addEventListener('click', function () { saving(del, api('events.delete', { id: ev.id }), 'Dihapus', close); });
+  }
+
+  function eventSettings() {
+    var list = state.data.events || [];
+    var sec = el('section', { class: 'card' }, [el('h2', {}, ['Kantong acara', el('small', { style: 'color:var(--fg-2)', text: list.length + ' acara' })]),
+      el('p', { class: 'note', style: 'margin-bottom:8px', text: 'Kantong sementara untuk dinas atau liburan. Bisa juga dibuat di bot: /acara Dinas Jakarta 10-15 Des' })]);
+    list.forEach(function (ev) {
+      sec.appendChild(el('div', { class: 'bill-row' }, [
+        el('span', { class: 'bill-ico', text: ev.emoji || '🧳' }),
+        el('span', { class: 'bill-t' }, [el('b', { text: ev.name }), el('small', { text: eventPeriod(ev) + ' · ' + ev.people.join(' & ') + ' · ' + (ev.status === 'Aktif' ? 'sisa ' + rp(ev.balance) : ev.status) })]),
+        el('button', { class: 'btn ghost small', text: 'Atur', on: { click: function () { openEventEdit(ev); } } }),
+      ]));
+    });
+    if (!list.length) sec.appendChild(el('p', { class: 'empty', text: 'Belum ada kantong acara.' }));
+    var frag = el('div', { style: 'display:grid;gap:12px' }, [sec, el('button', { class: 'btn primary', text: '+ Buat kantong acara', on: { click: function () { openEventEdit(null); } } })]);
+    return frag;
   }
 
 
@@ -545,13 +661,14 @@
   }
 
   function txRow(t) {
-    var cls = t.type === T_INC ? 'in' : t.type === T_MOVE ? 'move' : 'out';
+    var cls = t.type === T_INC || t.type === T_EV_IN ? 'in' : t.type === T_MOVE ? 'move' : 'out';
     var sign = cls === 'in' ? '+' : cls === 'out' ? '−' : '';
     var kas = t.type === T_MOVE && (t.to === KAS || t.user === KAS);
     var title = kas ? (t.to === KAS ? 'Setor Kas Besar' : 'Ambil Kas Besar') : (t.merchant || t.category);
     var sub = kas ? (t.note || KAS) : t.type === T_MOVE ? '→ ' + t.to + (t.note ? ' · ' + t.note : '') : t.category;
+    if (t.acara) sub = '🧳 ' + t.acara + ' · ' + (t.type === T_EV_IN ? 'dana masuk' : sub);
     return el('button', { class: 'tx', on: { click: function () { openTx(t); } } }, [
-      el('span', { class: 'ico ' + cls, text: kas ? '🏦' : emojiOf(t.category, t.type) }),
+      el('span', { class: 'ico ' + cls, text: kas ? '🏦' : t.type === T_EV_IN ? eventEmoji(t.acara) : emojiOf(t.category, t.type) }),
       el('span', { class: 't' }, [
         el('span', { class: 'line' }, [el('b', { text: title }), whoBadge(t.user === KAS ? t.to : t.user)]),
         el('small', { text: sub + ' · ' + dayLabel(t.date) })]),
@@ -616,14 +733,15 @@
   // ---------- Pengaturan ----------
   function renderSettings(v) {
     var wrap = el('div', { style: 'display:grid;gap:12px' });
-    var secs = ['Pengeluaran', 'Pemasukan', 'Sumber'].concat(state.data.people.length > 1 ? ['Kantong'] : []).concat(['Tagihan', 'Target']);
-    var labels = { Sumber: 'Sumber dana', Target: state.data.reserve ? 'Pos tabungan' : 'Target' };
+    var secs = ['Pengeluaran', 'Pemasukan', 'Sumber'].concat(state.data.people.length > 1 ? ['Kantong'] : []).concat(['Tagihan', 'Target', 'Acara']);
+    var labels = { Sumber: 'Sumber dana', Target: state.data.reserve ? 'Pos tabungan' : 'Target', Acara: 'Kantong acara' };
     wrap.appendChild(hscroll(el('div', { class: 'sections', role: 'group', 'aria-label': 'Bagian' }, secs.map(function (k) {
       return el('button', { 'aria-pressed': String(state.section === k), text: labels[k] || k, on: { click: function () { state.section = k; render(); } } });
     }))));
     if (state.section === 'Kantong') wrap.appendChild(pocketSettings());
     else if (state.section === 'Target') wrap.appendChild(targetSettings());
     else if (state.section === 'Tagihan') wrap.appendChild(billSettings());
+    else if (state.section === 'Acara') wrap.appendChild(eventSettings());
     else wrap.appendChild(categorySettings(state.section));
     if (!inTelegram && !window.APP_API) {
       wrap.appendChild(el('section', { class: 'card' }, [
@@ -849,6 +967,7 @@
   function openTx(t) {
     var people = state.data.people;
     var types = [T_EXP, T_INC].concat(people.length > 1 ? [T_MOVE] : []);
+    if (t.type === T_EV_IN || t.type === T_EV_OUT) types = [t.type]; // transaksi kantong acara uang kantor: jenis tetap
     var typeSel = select(types, t.type);
     var catBox = el('div'), toBox = el('div');
     var catSel, toSel;
