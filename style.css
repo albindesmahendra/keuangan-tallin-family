@@ -372,3 +372,4 @@ nav.tabs { background: var(--glass); border-color: var(--glass-border); -webkit-
 .kv .num.neg { color: var(--danger); }
 .field input[disabled] { background: var(--surface-2); color: var(--fg-2); }
 .pocket.event { grid-column: 1 / -1; }
+.pocket.event.done { background: linear-gradient(140deg, #6e6e73, #a1a1a6); }

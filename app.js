@@ -359,12 +359,15 @@
         el('div', { class: 'tap', text: 'Rincian ›' }),
       ]));
     });
-    (d.events || []).filter(function (ev) { return ev.status !== 'Selesai'; }).forEach(function (ev) {
-      row.appendChild(el('button', { class: 'pocket event', 'aria-label': 'Kantong acara ' + ev.name + ', sisa ' + rp(ev.balance), on: { click: function () { openEvent(ev); } } }, [
+    // Kantong acara: yang terbuka selalu tampil (walau periodenya sudah lewat); yang sudah ditutup tampil abu-abu di bulan penutupannya.
+    (d.events || []).forEach(function (ev) {
+      var done = ev.status === 'Selesai';
+      var past = !done && localToday() > ev.end;
+      row.appendChild(el('button', { class: 'pocket event' + (done ? ' done' : ''), 'aria-label': 'Kantong acara ' + ev.name + ', sisa ' + rp(ev.balance), on: { click: function () { openEvent(ev); } } }, [
         el('div', { class: 'who' }, [el('span', { class: 'avatar', text: ev.emoji || '🧳' }), ev.name]),
-        pocketAmount(ev.balance),
+        pocketAmount(done ? 0 : ev.balance),
         el('div', { class: 'flow num' }, [el('span', { text: '📅 ' + eventPeriod(ev) }), el('span', { text: ev.people.join(' & ') })]),
-        el('div', { class: 'tap', text: (ev.status === 'Aktif' ? (ev.family ? 'Uang keluarga' : 'Uang kantor') : ev.status) + ' · Rincian ›' }),
+        el('div', { class: 'tap', text: done ? '✅ Selesai · ' + (ev.closing || 'ditutup') : (past ? '⏳ Periode lewat · belum ditutup' : (ev.family ? 'Uang keluarga' : 'Uang kantor')) + ' · Rincian ›' }),
       ]));
     });
     if (row.children.length === 1) row.classList.add('single'); else row.classList.remove('single');
@@ -376,6 +379,11 @@
   function eventPeriod(ev) {
     var a = ev.start.split('-'), b = ev.end.split('-');
     return a[1] === b[1] ? (+a[2]) + '–' + (+b[2]) + ' ' + MONTHS[+b[1] - 1] : (+a[2]) + ' ' + MONTHS[+a[1] - 1] + '–' + (+b[2]) + ' ' + MONTHS[+b[1] - 1];
+  }
+  /** Konfirmasi: dialog Telegram di Mini App, confirm() biasa di browser. */
+  function askConfirm(text, onYes) {
+    if (tg && inTelegram && tg.showConfirm) { tg.showConfirm(text, function (ok) { if (ok) onYes(); }); return; }
+    if (window.confirm(text)) onYes();
   }
   function eventEmoji(name) {
     var ev = (state.data.events || []).filter(function (e) { return e.name === name; })[0];
@@ -393,11 +401,12 @@
         ev.kembali ? el('span', { text: 'Dikembalikan' }) : null, ev.kembali ? el('span', { class: 'num', text: '−' + rp(ev.kembali) }) : null,
         el('span', { class: 'total', text: 'Sisa' }), el('span', { class: 'num total' + (ev.balance < 0 ? ' neg' : ''), text: rp(ev.balance) }),
       ]),
-      ev.status !== 'Aktif' ? el('p', { class: 'note', style: 'margin:-6px 0 12px', text: 'Status: ' + ev.status + (ev.closing ? ' — ' + ev.closing : '') }) : null,
-      el('div', { class: 'actions' }, [
+      ev.status === 'Selesai' ? el('p', { class: 'note', style: 'margin:-6px 0 12px', text: '✅ Ditutup ' + (ev.closedAt ? dayLabel(ev.closedAt) : '') + (ev.closing ? ' — ' + ev.closing : '') }) : null,
+      ev.status !== 'Selesai' ? el('div', { class: 'actions' }, [
         el('button', { class: 'btn primary', text: '⬇️ Isi dana', on: { click: function () { close(); openEventFund(ev); } } }),
         el('button', { class: 'btn ghost', text: '⚙️ Atur', on: { click: function () { close(); openEventEdit(ev); } } }),
-      ]),
+      ]) : null,
+      ev.status !== 'Selesai' ? el('button', { class: 'btn ghost', style: 'width:100%;margin-top:10px', text: '✅ Tutup kantong', on: { click: function () { close(); openEventClose(ev); } } }) : null,
       listBox,
     ]);
     function fill() {
@@ -407,6 +416,35 @@
       rows.forEach(function (t) { var r = txRow(t); r.addEventListener('click', close, true); listBox.appendChild(r); });
     }
     if (state.txs) fill(); else loadTxs().then(fill).catch(function (e) { listBox.replaceChildren(el('p', { class: 'empty', text: e.message })); });
+  }
+
+  /** Tutup kantong: pilih ke mana sisa (plus) atau dari mana kekurangan (minus). */
+  function openEventClose(ev) {
+    var plus = ev.balance > 0, minus = ev.balance < 0;
+    var opts = el('div', { class: 'close-opts' });
+    var close = sheet([
+      el('h3', { text: '✅ Tutup ' + ev.name }),
+      el('p', { class: 'muted', text: plus ? 'Sisa ' + rp(ev.balance) + '. Pilih ke mana sisanya dilimpahkan.'
+        : minus ? 'Kurang ' + rp(-ev.balance) + '. Kalau kantor akan mengganti, jangan tutup dulu — catat penggantiannya lewat Isi dana. Kalau tidak, pilih kantong yang menanggung.'
+        : 'Pas, tidak ada sisa.' }),
+      el('div', { class: 'kv num' }, [
+        el('span', { text: 'Dana masuk' }), el('span', { class: 'num', text: rp(ev.dana) }),
+        el('span', { text: 'Terpakai' }), el('span', { class: 'num', text: '−' + rp(ev.pakai) }),
+        el('span', { class: 'total', text: plus ? 'Sisa' : minus ? 'Kurang' : 'Sisa' }), el('span', { class: 'num total' + (minus ? ' neg' : ''), text: rp(Math.abs(ev.balance)) }),
+      ]),
+      opts,
+      el('p', { class: 'note', style: 'margin-top:10px', text: 'Setelah ditutup, pengeluaran berikutnya kembali tercatat biasa. Kartu tetap tampil abu-abu sampai akhir bulan.' }),
+      el('button', { class: 'btn ghost', style: 'width:100%;margin-top:10px', text: 'Batal', on: { click: function () { close(); } } }),
+    ]);
+    (ev.closeOptions || []).forEach(function (o) {
+      var b = el('button', { class: 'btn ' + (o.action === 'k' || o.action === 'z' ? 'primary' : 'ghost'), style: 'width:100%;margin-bottom:8px', text: o.label });
+      b.addEventListener('click', function () {
+        askConfirm(o.label.replace(/^\S+\s/, '') + ' — tutup ' + ev.name + '?', function () {
+          saving(b, api('events.close', { id: ev.id, action: o.action, person: o.person }), ev.name + ' ditutup', close);
+        });
+      });
+      opts.appendChild(b);
+    });
   }
 
   function openEventFund(ev) {
